@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Zstd Base64 JSON Tool</title>
+<script src="https://cdn.jsdelivr.net/npm/@hpcc-js/wasm@2.13.0/dist/index.min.js"></script>
+<style>
+body { font-family: monospace; background:#111; color:#eee; padding:20px; }
+textarea { width:100%; height:200px; background:#222; color:#0f0; padding:10px; }
+button { margin:5px 0; padding:10px; width:100%; }
+</style>
+</head>
+<body>
+
+<h2>Zstd + Base64 JSON Tool</h2>
+
+<textarea id="input" placeholder="Paste Base64 or JSON here"></textarea>
+
+<button onclick="decode()">Decode (Base64 → Zstd → JSON)</button>
+<button onclick="encode()">Encode (JSON → Zstd → Base64)</button>
+<button onclick="downloadJSON()">Download JSON File</button>
+
+<textarea id="output" placeholder="Output appears here"></textarea>
+
+<script>
+let lastJSON = null;
+
+function base64ToUint8Array(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+
+function uint8ArrayToBase64(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+}
+
+async function decode() {
+    try {
+        const input = document.getElementById("input").value.trim();
+        const compressed = base64ToUint8Array(input);
+
+        const wasm = await window["@hpcc-js/wasm"].zstd();
+        const decompressed = wasm.decompress(compressed);
+
+        const text = new TextDecoder().decode(decompressed);
+        const jsonObj = JSON.parse(text);
+
+        lastJSON = jsonObj;
+
+        document.getElementById("output").value =
+            JSON.stringify(jsonObj, null, 4);
+
+    } catch (e) {
+        alert("Invalid Base64 or Zstd JSON.");
+    }
+}
+
+async function encode() {
+    try {
+        const text = document.getElementById("input").value;
+        const jsonObj = JSON.parse(text);
+
+        const clean = JSON.stringify(jsonObj);
+        const encodedText = new TextEncoder().encode(clean);
+
+        const wasm = await window["@hpcc-js/wasm"].zstd();
+        const compressed = wasm.compress(encodedText);
+
+        const b64 = uint8ArrayToBase64(compressed);
+
+        document.getElementById("output").value = b64;
+
+    } catch (e) {
+        alert("Invalid JSON input.");
+    }
+}
+
+function downloadJSON() {
+    if (!lastJSON) {
+        alert("No JSON to download.");
+        return;
+    }
+
+    const blob = new Blob(
+        [JSON.stringify(lastJSON, null, 4)],
+        { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "output.json";
+    a.click();
+    URL.revokeObjectURL(url);
+}
+</script>
+
+</body>
+</html>
